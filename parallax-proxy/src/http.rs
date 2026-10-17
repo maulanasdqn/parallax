@@ -1,7 +1,11 @@
+use std::time::Duration;
+
 use async_trait::async_trait;
 use parallax_core::{ConnectionHandler, Connector, ProxyError, Result, TargetAddr};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::TcpStream;
+
+const RELAY_TIMEOUT: Duration = Duration::from_secs(300);
 
 pub struct HttpHandler<C: Connector> {
     credentials: Option<(String, String)>,
@@ -51,7 +55,7 @@ impl<C: Connector> HttpHandler<C> {
         stream
             .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             .await?;
-        copy_bidirectional(stream, &mut target).await?;
+        let _ = tokio::time::timeout(RELAY_TIMEOUT, copy_bidirectional(stream, &mut target)).await;
         Ok(())
     }
 
@@ -83,7 +87,7 @@ impl<C: Connector> HttpHandler<C> {
         }
         request.push_str("Connection: close\r\n\r\n");
         target.write_all(request.as_bytes()).await?;
-        copy_bidirectional(stream, &mut target).await?;
+        let _ = tokio::time::timeout(RELAY_TIMEOUT, copy_bidirectional(stream, &mut target)).await;
         Ok(())
     }
 

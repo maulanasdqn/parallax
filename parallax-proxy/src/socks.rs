@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use async_trait::async_trait;
 use parallax_core::{
     AddressResolver, AuthMethod, Authenticator, Command, ConnectionHandler, Connector, ProxyError,
@@ -6,6 +8,8 @@ use parallax_core::{
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::TcpStream;
+
+const RELAY_TIMEOUT: Duration = Duration::from_secs(300);
 
 pub struct NoAuthenticator;
 
@@ -152,7 +156,10 @@ impl<A: Authenticator, C: Connector> SocksHandler<A, C> {
                     Ok(mut target) => {
                         let bind = target.local_addr().unwrap_or(fallback);
                         write_reply(stream, Reply::Succeeded, bind).await?;
-                        copy_bidirectional(stream, &mut target).await?;
+                        let _ = tokio::time::timeout(
+                            RELAY_TIMEOUT,
+                            copy_bidirectional(stream, &mut target),
+                        ).await;
                         Ok(())
                     }
                     Err(e) => {

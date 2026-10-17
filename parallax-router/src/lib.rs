@@ -12,6 +12,13 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use tokio::net::TcpStream;
 
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 #[async_trait]
 pub trait RouteResolver: Send + Sync {
     fn resolve(&self, carrier: &str) -> Result<SocketAddr>;
@@ -68,7 +75,7 @@ impl RouteResolver for RouteTable {
     }
 
     fn verify_password(&self, password: &str) -> Result<()> {
-        if password == self.password {
+        if constant_time_eq(password.as_bytes(), self.password.as_bytes()) {
             Ok(())
         } else {
             Err(ProxyError::AuthFailed)

@@ -7,7 +7,10 @@ use parallax_router::{RouteTable, RoutingHttpHandler, RoutingSocksHandler, Socks
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use tracing::{error, info};
+
+const MAX_CONNECTIONS: usize = 2048;
 
 #[tokio::main]
 async fn main() {
@@ -54,17 +57,29 @@ async fn main() {
 async fn serve<H: ConnectionHandler + 'static>(addr: SocketAddr, handler: H) {
     let listener = TcpListener::bind(addr).await.expect("failed to bind");
     let handler = Arc::new(handler);
+    let semaphore = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+
+    info!(max_connections = MAX_CONNECTIONS, "connection limit active");
 
     loop {
         tokio::select! {
             result = listener.accept() => {
                 match result {
                     Ok((stream, peer)) => {
+                        let permit = match semaphore.clone().try_acquire_owned() {
+                            Ok(p) => p,
+                            Err(_) => {
+                                drop(stream);
+                                error!(%peer, "connection limit reached, dropping");
+                                continue;
+                            }
+                        };
                         let handler = Arc::clone(&handler);
                         tokio::spawn(async move {
                             if let Err(e) = handler.handle(stream).await {
                                 error!(%peer, error = %e, "connection error");
                             }
+                            drop(permit);
                         });
                     }
                     Err(e) => error!(error = %e, "accept error"),
