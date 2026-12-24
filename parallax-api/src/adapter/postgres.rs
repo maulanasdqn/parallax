@@ -19,11 +19,11 @@ impl PostgresRepo {
         Self { pool }
     }
 
-    pub async fn migrate(&self) {
-        sqlx::query(include_str!("../../migrations/001_init.sql"))
+    pub async fn migrate(&self) -> Result<()> {
+        sqlx::raw_sql(include_str!("../../migrations/001_init.sql"))
             .execute(&self.pool)
-            .await
-            .ok();
+            .await?;
+        Ok(())
     }
 }
 

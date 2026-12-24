@@ -16,7 +16,7 @@ async fn main() {
 
     let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL required");
     let repo = PostgresRepo::connect(&db_url).await;
-    repo.migrate().await;
+    repo.migrate().await.expect("failed to run database migration");
 
     let repo = Arc::new(repo);
     let service = AppService::new(
