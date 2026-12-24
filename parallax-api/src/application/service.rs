@@ -1,8 +1,9 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 use uuid::Uuid;
 use zod_rs::prelude::*;
 
-use crate::domain::entity::{Carrier, CreateUserInput, Plan, Session, User};
+use crate::domain::entity::{Carrier, CreateCarrierInput, CreateUserInput, Plan, Session, User};
 use crate::domain::port::{
     CarrierRepository, PlanRepository, Result, SessionRepository, UserRepository,
 };
@@ -60,6 +61,34 @@ impl AppService {
         self.carriers.find_all().await
     }
 
+    pub async fn create_carrier(
+        &self,
+        payload: &serde_json::Value,
+    ) -> std::result::Result<Carrier, CarrierError> {
+        let input = CreateCarrierInput::validate_and_parse(payload)
+            .map_err(|e| CarrierError::Invalid(format!("validation: {e}")))?;
+        if input.upstream_addr.parse::<SocketAddr>().is_err() {
+            return Err(CarrierError::Invalid(format!(
+                "upstream_addr must be IP:port, got {}",
+                input.upstream_addr
+            )));
+        }
+        let name = input.name.to_lowercase();
+        self.carriers
+            .create(&name, &input.country, &input.upstream_addr)
+            .await
+            .map_err(CarrierError::Storage)?
+            .ok_or(CarrierError::NameTaken(name))
+    }
+
+    pub async fn delete_carrier(&self, id: Uuid) -> Result<bool> {
+        self.carriers.delete(id).await
+    }
+
+    pub async fn toggle_carrier(&self, id: Uuid) -> Result<Option<Carrier>> {
+        self.carriers.toggle_online(id).await
+    }
+
     pub async fn list_sessions(&self) -> Result<Vec<Session>> {
         self.sessions.find_all().await
     }
@@ -75,5 +104,22 @@ impl AppService {
 
     pub async fn total_bandwidth(&self) -> Result<i64> {
         self.sessions.total_bandwidth().await
+    }
+}
+
+#[derive(Debug)]
+pub enum CarrierError {
+    Invalid(String),
+    NameTaken(String),
+    Storage(Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl std::fmt::Display for CarrierError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(reason) => write!(f, "{reason}"),
+            Self::NameTaken(name) => write!(f, "carrier {name} already exists"),
+            Self::Storage(err) => write!(f, "database error: {err}"),
+        }
     }
 }

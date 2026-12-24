@@ -159,6 +159,9 @@ DATABASE_URL=postgres://user:pass@localhost/parallax cargo run -p parallax-api
 | PATCH | `/api/users/{id}/toggle` | Suspend/activate user |
 | POST | `/api/users/{id}/regenerate` | Regenerate API key |
 | GET | `/api/carriers` | List carriers |
+| POST | `/api/carriers` | Create carrier (`name`, `country`, `upstream_addr` as `IP:port`); starts offline, 409 if the name exists |
+| PATCH | `/api/carriers/{id}/toggle` | Set carrier online/offline |
+| DELETE | `/api/carriers/{id}` | Delete carrier |
 | GET | `/api/sessions` | List sessions |
 
 ### Configuration
