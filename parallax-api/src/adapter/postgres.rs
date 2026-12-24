@@ -105,6 +105,37 @@ impl CarrierRepository for PostgresRepo {
         .fetch_all(&self.pool)
         .await?)
     }
+
+    async fn create(&self, name: &str, country: &str, upstream_addr: &str) -> Result<Option<Carrier>> {
+        Ok(sqlx::query_as::<_, Carrier>(
+            "INSERT INTO carriers (name, country, upstream_addr) VALUES ($1, $2, $3) \
+             ON CONFLICT (name) DO NOTHING \
+             RETURNING id, name, country, upstream_addr, online",
+        )
+        .bind(name)
+        .bind(country)
+        .bind(upstream_addr)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<bool> {
+        let result = sqlx::query("DELETE FROM carriers WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn toggle_online(&self, id: Uuid) -> Result<Option<Carrier>> {
+        Ok(sqlx::query_as::<_, Carrier>(
+            "UPDATE carriers SET online = NOT online WHERE id = $1 \
+             RETURNING id, name, country, upstream_addr, online",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
 }
 
 #[async_trait]
